@@ -1,63 +1,107 @@
 import SwiftUI
 import MessageUI
+import JavaScriptCore
 
-let advertisers = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
- "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
- "lego.com","amazon.com","ikea.com","starbucks.com","dominos.com","ford.com",
- "toyota.com","disney.com","netflix.com","spotify.com","airbnb.com","booking.com","expedia.com"]
+// Native shell only: networking, regex, Messages composer, UI.
+// All behavior lives in core.js in the repo, fetched fresh every launch,
+// so updates are a push to core.js — no rebuild, no re-sign.
+let coreURL = "https://raw.githubusercontent.com/jackalopealope/Shortcut-/main/core.js"
+
+struct Plan: Decodable {
+    var coreVersion: Int
+    var advertiser: String
+    var format: Int
+    var tries: Int
+    var endpoint: String
+    var payload: String
+    var imagePattern: String
+    var videoPattern: String
+    var bundlePattern: String
+    var messageBody: String
+    var fetchLabel: String
+    var sendLabel: String
+}
 
 struct ContentView: View {
-    @State private var status = "Tap for a random ad"
+    @State private var status = "Loading core…"
     @State private var mediaData: Data?
     @State private var mediaName = "ad.jpg"
     @State private var showComposer = false
     @State private var busy = false
+    @State private var coreJS: String?
+    @State private var plan: Plan?
 
     var body: some View {
         VStack(spacing: 24) {
             Text(status).multilineTextAlignment(.center).padding()
-            Button(busy ? "Fetching…" : "Random Ad") { Task { await fetchAd() } }
-                .font(.title2).disabled(busy)
-            Button("Send to Connor") { showComposer = true }
+            Button(busy ? "Fetching…" : (plan?.fetchLabel ?? "Random Ad")) {
+                Task { await fetchAd() }
+            }
+            .font(.title2).disabled(busy || coreJS == nil)
+            Button(plan?.sendLabel ?? "Send to Connor") { showComposer = true }
                 .disabled(mediaData == nil)
+            Button("Reload core") { Task { await loadCore() } }
+                .font(.footnote)
         }
+        .task { await loadCore() }
         .sheet(isPresented: $showComposer) {
-            if let mediaData { MessageComposer(data: mediaData, filename: mediaName) }
+            if let mediaData {
+                MessageComposer(data: mediaData, filename: mediaName,
+                                body: plan?.messageBody ?? "random ad")
+            }
         }
     }
 
+    func loadCore() async {
+        let bust = "\(coreURL)?t=\(Int(Date().timeIntervalSince1970))"
+        if let js = await get(bust), let p = makePlan(js) {
+            coreJS = js; plan = p
+            status = "Core v\(p.coreVersion) loaded — tap for a random ad"
+        } else {
+            status = "Couldn't load core.js — check connection, tap Reload core"
+        }
+    }
+
+    func makePlan(_ js: String) -> Plan? {
+        guard let ctx = JSContext() else { return nil }
+        ctx.evaluateScript(js)
+        guard let fn = ctx.objectForKeyedSubscript("plan"),
+              let out = fn.call(withArguments: [])?.toString(),
+              let data = out.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(Plan.self, from: data)
+    }
+
     func fetchAd() async {
+        guard let coreJS else { return }
         busy = true; defer { busy = false }
-        for _ in 0..<6 {
-            let adv = advertisers.randomElement()!
-            let format = [1, 3].randomElement()!   // 1 image, 3 video
-            status = "Asking Google for \(adv) \(format == 1 ? "image" : "video")…"
-            guard let urls = await search(advertiser: adv, format: format), !urls.isEmpty else { continue }
+        var tries = 6
+        for _ in 0..<tries {
+            guard let p = makePlan(coreJS) else { break }
+            plan = p; tries = p.tries
+            status = "Asking Google for \(p.advertiser) \(p.format == 1 ? "image" : "video")…"
+            guard let urls = await search(p), !urls.isEmpty else { continue }
             let pick = urls.randomElement()!
             if pick.contains("content.js") {
-                // video creative: fetch bundle, extract mp4
                 guard let bundle = await get(pick),
-                      let mp4 = firstMatch(in: bundle, pattern: #"https://[^"'\s\\]+\.mp4[^"'\s\\]*"#),
+                      let mp4 = firstMatch(in: bundle, pattern: p.bundlePattern),
                       let data = await getData(mp4) else { continue }
                 mediaData = data; mediaName = "ad.mp4"
-                status = "\(adv) video ready (\(data.count / 1024) KB)"
+                status = "\(p.advertiser) video ready (\(data.count / 1024) KB)"
                 return
             }
             guard let data = await getData(pick) else { continue }
             mediaData = data; mediaName = "ad.jpg"
-            status = "\(adv) image ready (\(data.count / 1024) KB)"
+            status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
             return
         }
-        status = "No ad found after 6 tries — tap again"
+        status = "No ad found — tap again"
     }
 
-    func search(advertiser: String, format: Int) async -> [String]? {
-        var req = URLRequest(url: URL(string:
-          "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchCreatives?authuser=")!)
+    func search(_ p: Plan) async -> [String]? {
+        var req = URLRequest(url: URL(string: p.endpoint)!)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let payload = "{\"2\":40,\"3\":{\"4\":\(format),\"8\":[2840],\"12\":{\"1\":\"\(advertiser)\",\"2\":true}},\"7\":{\"1\":1,\"2\":0,\"3\":2840}}"
-        req.httpBody = ("f.req=" + payload.addingPercentEncoding(
+        req.httpBody = ("f.req=" + p.payload.addingPercentEncoding(
             withAllowedCharacters: .alphanumerics)!)
             .data(using: .utf8)
         guard let (data, _) = try? await URLSession.shared.data(for: req),
@@ -66,10 +110,7 @@ struct ContentView: View {
                    .replacingOccurrences(of: "\\u003c", with: "<")
                    .replacingOccurrences(of: "\\u003d", with: "=")
                    .replacingOccurrences(of: "\\\"", with: "\"")
-        let pattern = format == 1
-          ? #"https://tpc\.googlesyndication\.com/(?:archive/)?simgad/[0-9]+"#
-          : #"https://displayads-formats\.googleusercontent\.com/ads/preview/content\.js[^"'\s<]*"#
-        return allMatches(in: text, pattern: pattern)
+        return allMatches(in: text, pattern: p.format == 1 ? p.imagePattern : p.videoPattern)
     }
 
     func get(_ url: String) async -> String? {
@@ -94,11 +135,11 @@ struct ContentView: View {
 }
 
 struct MessageComposer: UIViewControllerRepresentable {
-    let data: Data; let filename: String
+    let data: Data; let filename: String; let body: String
     func makeUIViewController(context: Context) -> MFMessageComposeViewController {
         let vc = MFMessageComposeViewController()
         vc.messageComposeDelegate = context.coordinator
-        vc.body = "random ad"
+        vc.body = body
         vc.addAttachmentData(data, typeIdentifier: filename.hasSuffix(".mp4")
             ? "public.mpeg-4" : "public.jpeg", filename: filename)
         return vc
