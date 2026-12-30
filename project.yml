@@ -1,0 +1,14 @@
+name: RandomAd
+options: { bundleIdPrefix: com.jack }
+targets:
+  RandomAd:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [RandomAd]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jack.randomad
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchStoryboardName: ""
+        TARGETED_DEVICE_FAMILY: "1"
