@@ -1,6 +1,6 @@
 // RandomAd interchangeable core. Edit + push this file; the installed app
 // fetches it fresh on every launch. No rebuild, no re-sign.
-var CORE_VERSION = 8;
+var CORE_VERSION = 9;
 
 var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
  "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
@@ -33,6 +33,96 @@ var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepo
  "hersheys.com","nestle.com","kraftheinzcompany.com","generalmills.com","kelloggs.com"];
 
 function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+// Obscure pool: infomercial, DTC, mobile-game, supplement, regional-chain
+// and otherwise nonsensical advertisers. The weirder, the better.
+var OBSCURE_ADVERTISERS = ["flexseal.com","mypillow.com","copperfit.com","shamwow.com",
+ "oxiclean.com","squattypotty.com","poopourri.com","lumedeodorant.com","manscaped.com",
+ "drsquatch.com","nativecos.com","quip.com","bombas.com","allbirds.com","warbyparker.com",
+ "casper.com","purple.com","nectarsleep.com","helixsleep.com","saatva.com","leesa.com",
+ "puffy.com","dreamcloudsleep.com","tuftandneedle.com","playrix.com","king.com",
+ "zynga.com","supercell.com","hoyoverse.com","lilithgames.com","plarium.com",
+ "raidshadowlegends.com","scopely.com","nianticlabs.com","jamcity.com","wooga.com",
+ "voodoo.io","ketchapp.com","drinkag1.com","ritual.com","hims.com","forhers.com",
+ "keeps.com","ro.co","nurx.com","goli.com","bloomnutrition.com","transparentlabs.com",
+ "gorillamind.com","buckedup.com","ghostlifestyle.com","nordvpn.com","expressvpn.com",
+ "surfshark.com","protonvpn.com","cyberghostvpn.com","privateinternetaccess.com",
+ "mcafee.com","norton.com","lifelock.com","aura.com","incogni.com","dave.com",
+ "chime.com","sofi.com","affirm.com","klarna.com","afterpay.com","creditkarma.com",
+ "experian.com","nerdwallet.com","rocketmortgage.com","better.com","lendingtree.com",
+ "freedomdebtrelief.com","nationaldebtrelief.com","match.com","eharmony.com","zoosk.com",
+ "plentyoffish.com","bumble.com","hinge.co","tinder.com","farmersonly.com",
+ "christianmingle.com","ourtime.com","silversingles.com","angi.com","thumbtack.com",
+ "leafilter.com","gutterhelmet.com","renewalbyandersen.com","bathfitter.com",
+ "jacuzzi.com","safelite.com","terminix.com","orkin.com","trugreen.com","barkbox.com",
+ "thefarmersdog.com","ollie.com","spotandtango.com","hellofresh.com","blueapron.com",
+ "factor75.com","hungryroot.com","misfitsmarket.com","butcherbox.com","goldbelly.com",
+ "omahasteaks.com","masterclass.com","skillshare.com","udemy.com","coursera.org",
+ "duolingo.com","babbel.com","rosettastone.com","chegg.com","grammarly.com",
+ "quizlet.com","tubitv.com","pluto.tv","crunchyroll.com","shudder.com","britbox.com",
+ "acorn.tv","curiositystream.com","nebula.tv","dropout.tv","hopper.com","kayak.com",
+ "skyscanner.com","cheapoair.com","justfly.com","kiwi.com","momondo.com","trivago.com",
+ "vrbo.com","hipcamp.com","outdoorsy.com","rvshare.com","carshield.com",
+ "endurancewarranty.com","edmunds.com","kbb.com","cargurus.com","cars.com",
+ "autotrader.com","rockauto.com","tirerack.com","discounttire.com","jiffylube.com",
+ "valvoline.com","whataburger.com","in-n-out.com","culvers.com","raisingcanes.com",
+ "chick-fil-a.com","shakeshack.com","fiveguys.com","wingstop.com","zaxbys.com",
+ "bojangles.com","hardees.com","carlsjr.com","jackinthebox.com","deltaco.com",
+ "elpolloloco.com","qdoba.com","jimmyjohns.com","jerseymikes.com","firehousesubs.com",
+ "potbelly.com","panerabread.com","pandaexpress.com","olivegarden.com","redlobster.com",
+ "outback.com","texasroadhouse.com","cheesecakefactory.com","ihop.com","dennys.com",
+ "wafflehouse.com","crackerbarrel.com","goldencorral.com","harborfreight.com",
+ "northerntool.com","tractorsupply.com","ruralking.com","ollies.us","biglots.com",
+ "fivebelow.com","rossstores.com","tjmaxx.com","marshalls.com","homegoods.com",
+ "athome.com","article.com","burrow.com","westelm.com","potterybarn.com",
+ "crateandbarrel.com","cb2.com","fentybeauty.com","glossier.com","drunkelephant.com",
+ "theordinary.com","cerave.com","cetaphil.com","neutrogena.com","olay.com",
+ "maybelline.com","revlon.com","covergirl.com","elfcosmetics.com","nyxcosmetics.com",
+ "morphe.com","colourpop.com","kyliecosmetics.com","rarebeauty.com","soldejaneiro.com",
+ "ouai.com","olaplex.com","remarkable.com","supernote.com","boox.com","frame.work",
+ "system76.com","fairphone.com","nothing.tech","oneplus.com","motorola.com","tcl.com",
+ "vizio.com","roku.com","draftkings.com","fanduel.com","betmgm.com","fanatics.com",
+ "budweiser.com","coorslight.com","millerlite.com","michelobultra.com","coronausa.com",
+ "heineken.com","jackdaniels.com","titosvodka.com","casamigos.com","patrontequila.com",
+ "whiteclaw.com","highnoonspirits.com","temu.com","shein.com","wish.com","aliexpress.com",
+ "dhgate.com","banggood.com","gearbest.com","lightinthebox.com","jcrew.com",
+ "bananarepublic.com","abercrombie.com","hollisterco.com","ae.com","urbanoutfitters.com",
+ "anthropologie.com","freepeople.com","lulus.com","princesspolly.com","fashionnova.com",
+ "prettylittlething.com","boohoo.com","asos.com","zalando.com","farfetch.com",
+ "ssense.com","stockx.com","goat.com","grailed.com","poshmark.com","mercari.com",
+ "depop.com","offerup.com","nextdoor.com","ring.com","simplisafe.com","adt.com",
+ "vivint.com","brinks.com","arlo.com","wyze.com","eufy.com","blinkforhome.com",
+ "ecovacs.com","irobot.com","sharkclean.com","bissell.com","hoover.com","dyson.com",
+ "ninjakitchen.com","instantpot.com","vitamix.com","blendtec.com","kitchenaid.com",
+ "cuisinart.com","keurig.com","nespresso.com","breville.com","sodastream.com",
+ "yeti.com","hydroflask.com","stanley1913.com","owala.com","camelbak.com",
+ "thermos.com","igloocoolers.com","rticoutdoors.com","pelicancases.com"];
+
+// Generative pool: invented DTC-sounding domains. Most have no ads and the
+// attempt just rerolls; the ones that hit are gloriously nonsensical.
+// 44 x 73 x 20 x 10 = ~642k possible sites, growing with every word added.
+var GEN_A = ["turbo","mega","ultra","hyper","quantum","eco","bio","nano","pro","max",
+ "super","insta","snap","click","happy","lucky","golden","prime","royal","cosmic",
+ "laser","power","flex","glow","pure","fresh","smart","rapid","swift","bold","epic",
+ "zen","aura","nova","orbit","pixel","rocket","thunder","crystal","velvet","amber",
+ "maple","solar","lunar"];
+var GEN_B = ["blender","pillow","socks","wallet","lamp","chair","shoes","teeth","hair",
+ "skin","gut","sleep","money","crypto","fitness","yoga","coffee","tea","snack","pet",
+ "dog","cat","car","home","garden","travel","dating","quiz","game","app","box","kit",
+ "club","hub","lab","works","forge","nest","wave","pulse","boost","trim","shine",
+ "sculpt","melt","burn","freeze","spray","patch","drops","gummies","powder","serum",
+ "cream","brush","razor","watch","ring","band","mat","ball","cube","pod","drone","bot",
+ "coin","cash","loan","credit","shield","guard","safe","lock"];
+var GEN_SUFFIX = ["","","","","pro","max","x","ly","ify","hub","co","labs","direct",
+ "now","today","usa","shop","store","deals","official"];
+var GEN_TLD = [".com",".com",".com",".com",".io",".co",".shop",".store",".online",".site"];
+
+function pickAdvertiser() {
+  var roll = Math.random();
+  if (roll < 0.55) return pick(OBSCURE_ADVERTISERS);
+  if (roll < 0.80) return pick(ADVERTISERS);
+  return pick(GEN_A) + pick(GEN_B) + pick(GEN_SUFFIX) + pick(GEN_TLD);
+}
 
 // Intentionally spammy email subjects: fixed classics plus opener/core/closer
 // combos (28 x 50 x 26 = ~36k combinations). Edit here, no rebuild needed
@@ -162,13 +252,13 @@ function pickSubject() {
 // Called by the native shell each time the button is tapped.
 // Returns a JSON string describing one fetch plan.
 function plan() {
-  var advertiser = pick(ADVERTISERS);
+  var advertiser = pickAdvertiser();
   var format = 3; // video only: image plans kept returning still frames/composites
   return JSON.stringify({
     coreVersion: CORE_VERSION,
     advertiser: advertiser,
     format: format,
-    tries: 16,
+    tries: 20,
     endpoint: "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchCreatives?authuser=",
     payload: JSON.stringify({"2":40,"3":{"4":format,"8":[2840],
       "12":{"1":advertiser,"2":true}},"7":{"1":1,"2":0,"3":2840}}),
