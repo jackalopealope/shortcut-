@@ -52,12 +52,13 @@ struct ContentView: View {
         .sheet(isPresented: $showComposer) {
             if let mediaData {
                 MessageComposer(data: mediaData, filename: mediaName,
-                                body: plan?.messageBody ?? "random ad")
+                                body: plan?.messageBody ?? "")
             }
         }
     }
 
     func loadCore() async {
+        status = "Reloading core…"
         let bust = "\(coreURL)?t=\(Int(Date().timeIntervalSince1970))"
         if let js = await get(bust), let p = makePlan(js) {
             coreJS = js; plan = p
@@ -143,8 +144,10 @@ struct ContentView: View {
             .replacingOccurrences(of: "\\/", with: "/")
     }
     func getData(_ url: String) async -> Data? {
-        guard let u = URL(string: url),
-              let (data, resp) = try? await URLSession.shared.data(from: u),
+        guard let u = URL(string: url) else { return nil }
+        var req = URLRequest(url: u)
+        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
     }
