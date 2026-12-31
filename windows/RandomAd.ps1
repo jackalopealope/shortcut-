@@ -256,10 +256,9 @@ function Fetch-Ad {
                 $urls += [regex]::Matches($text, $pat) | ForEach-Object { $_.Value }
             }
         }
-        # Bundles first: preview images are composites / video stills.
-        $urls = @($scripts | Sort-Object -Unique | Sort-Object { Get-Random }) +
-                @($urls | Sort-Object -Unique | Sort-Object { Get-Random })
-        $urls = @($urls | Select-Object -First 8)
+        # Composites (rendered previews) are fine to keep.
+        $urls = @(($scripts + $urls) | Sort-Object -Unique |
+                  Sort-Object { Get-Random } | Select-Object -First 8)
         foreach ($url in $urls) {
             try {
                 if ($url -match "content\.js") {
