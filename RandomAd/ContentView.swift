@@ -1,6 +1,7 @@
 import SwiftUI
 import MessageUI
 import JavaScriptCore
+import UIKit
 
 // Native shell only: networking, regex, Messages composer, UI.
 // All behavior lives in core.js in the repo, fetched fresh every launch,
@@ -34,6 +35,10 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 24) {
             Text(status).multilineTextAlignment(.center).padding()
+            if let mediaData, let img = UIImage(data: mediaData) {
+                Image(uiImage: img).resizable().scaledToFit()
+                    .frame(maxHeight: 320).padding(.horizontal)
+            }
             Button(busy ? "Fetching…" : (plan?.fetchLabel ?? "Random Ad")) {
                 Task { await fetchAd() }
             }
@@ -78,7 +83,7 @@ struct ContentView: View {
         for _ in 0..<tries {
             guard let p = makePlan(coreJS) else { break }
             plan = p; tries = p.tries
-            status = "Asking Google for \(p.advertiser) \(p.format == 1 ? "image" : "video")…"
+            status = "Asking Google for \(p.advertiser) \(p.format == 2 ? "image" : "video")…"
             guard let urls = await search(p), !urls.isEmpty else { continue }
             let pick = urls.randomElement()!
             if pick.contains("content.js") {
@@ -90,13 +95,18 @@ struct ContentView: View {
                 return
             }
             guard let data = await getData(pick) else { continue }
-            mediaData = data; mediaName = "ad.jpg"
+            mediaData = data; mediaName = "ad." + imageExt(data)
             status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
             return
         }
         status = "No ad found — tap again"
     }
 
+    func imageExt(_ d: Data) -> String {
+        if d.starts(with: [0x89, 0x50]) { return "png" }
+        if d.starts(with: [0x47, 0x49]) { return "gif" }
+        return "jpg"
+    }
     func search(_ p: Plan) async -> [String]? {
         var req = URLRequest(url: URL(string: p.endpoint)!)
         req.httpMethod = "POST"
@@ -140,8 +150,10 @@ struct MessageComposer: UIViewControllerRepresentable {
         let vc = MFMessageComposeViewController()
         vc.messageComposeDelegate = context.coordinator
         vc.body = body
-        vc.addAttachmentData(data, typeIdentifier: filename.hasSuffix(".mp4")
-            ? "public.mpeg-4" : "public.jpeg", filename: filename)
+        let type = filename.hasSuffix(".mp4") ? "public.mpeg-4"
+            : filename.hasSuffix(".png") ? "public.png"
+            : filename.hasSuffix(".gif") ? "com.compuserve.gif" : "public.jpeg"
+        vc.addAttachmentData(data, typeIdentifier: type, filename: filename)
         return vc
     }
     func updateUIViewController(_ vc: MFMessageComposeViewController, context: Context) {}
