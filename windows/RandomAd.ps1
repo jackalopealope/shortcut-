@@ -235,11 +235,26 @@ function Fetch-Ad {
                 -ContentType "application/x-www-form-urlencoded" `
                 -Body @{ "f.req" = $payload } -UseBasicParsing -TimeoutSec 30
         } catch { continue }
-        $text = $resp.Content -replace '\\/', '/' -replace '\\u0026', '&' `
-            -replace '\\u003c', '<' -replace '\\u003d', '=' -replace '\\"', '"'
         $urls = @()
-        foreach ($pat in @($imgPat, $vidPat)) {
-            $urls += [regex]::Matches($text, $pat) | ForEach-Object { $_.Value }
+        try {
+            $root = $resp.Content | ConvertFrom-Json
+            foreach ($item in @($root.'1')) {
+                if ($item.'4' -ne $format) { continue }
+                $preview = $item.'3'
+                if ($preview.'3'.'2') {
+                    $urls += [regex]::Matches($preview.'3'.'2',
+                        "https://tpc\.googlesyndication\.com/(?:archive/)?simgad/[0-9]+") |
+                        ForEach-Object { $_.Value }
+                }
+                if ($preview.'1'.'4') { $urls += ($preview.'1'.'4' -replace '\\u0026', '&') }
+            }
+        } catch { $urls = @() }
+        if ($urls.Count -eq 0) {
+            $text = $resp.Content -replace '\\/', '/' -replace '\\u0026', '&' `
+                -replace '\\u003c', '<' -replace '\\u003d', '=' -replace '\\"', '"'
+            foreach ($pat in @($imgPat, $vidPat)) {
+                $urls += [regex]::Matches($text, $pat) | ForEach-Object { $_.Value }
+            }
         }
         $urls = @($urls | Sort-Object -Unique | Sort-Object { Get-Random } | Select-Object -First 8)
         foreach ($url in $urls) {
