@@ -79,25 +79,39 @@ struct ContentView: View {
     func fetchAd() async {
         guard let coreJS else { return }
         busy = true; defer { busy = false }
-        var tries = 6
-        for _ in 0..<tries {
+        var attempt = 0
+        var maxTries = 12
+        while attempt < maxTries {
+            attempt += 1
             guard let p = makePlan(coreJS) else { break }
-            plan = p; tries = p.tries
-            status = "Asking Google for \(p.advertiser) \(p.format == 2 ? "image" : "video")…"
+            plan = p; maxTries = p.tries
+            status = "Asking Google for \(p.advertiser) \(p.format == 2 ? "image" : "video")… (\(attempt)/\(maxTries))"
             guard let urls = await search(p), !urls.isEmpty else { continue }
-            let pick = urls.randomElement()!
-            if pick.contains("content.js") {
-                guard let bundle = await get(pick),
-                      let mp4 = firstMatch(in: bundle, pattern: p.bundlePattern),
-                      let data = await getData(mp4) else { continue }
-                mediaData = data; mediaName = "ad.mp4"
-                status = "\(p.advertiser) video ready (\(data.count / 1024) KB)"
+            for pick in urls.shuffled().prefix(8) {
+                if pick.contains("content.js") {
+                    guard let bundle = await get(pick) else { continue }
+                    if let mp4 = firstMatch(in: bundle, pattern: p.bundlePattern),
+                       let data = await getData(mp4), data.count > 20000 {
+                        mediaData = data; mediaName = "ad.mp4"
+                        status = "\(p.advertiser) video ready (\(data.count / 1024) KB)"
+                        return
+                    }
+                    // Responsive display bundle: pull the designed image out of it.
+                    let imgPat = "(?:https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+|https://[^\"'<> ]+\\.(?:jpg|jpeg|png|gif)(?:\\?[^\"'<> ]*)?)"
+                    for img in allMatches(in: bundle, pattern: imgPat).prefix(6) {
+                        if let data = await getData(img), UIImage(data: data) != nil {
+                            mediaData = data; mediaName = "ad." + imageExt(data)
+                            status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
+                            return
+                        }
+                    }
+                    continue
+                }
+                guard let data = await getData(pick), UIImage(data: data) != nil else { continue }
+                mediaData = data; mediaName = "ad." + imageExt(data)
+                status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
                 return
             }
-            guard let data = await getData(pick) else { continue }
-            mediaData = data; mediaName = "ad." + imageExt(data)
-            status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
-            return
         }
         status = "No ad found — tap again"
     }
@@ -120,7 +134,7 @@ struct ContentView: View {
                    .replacingOccurrences(of: "\\u003c", with: "<")
                    .replacingOccurrences(of: "\\u003d", with: "=")
                    .replacingOccurrences(of: "\\\"", with: "\"")
-        return allMatches(in: text, pattern: p.format == 1 ? p.imagePattern : p.videoPattern)
+        return allMatches(in: text, pattern: p.imagePattern) + allMatches(in: text, pattern: p.videoPattern)
     }
 
     func get(_ url: String) async -> String? {
