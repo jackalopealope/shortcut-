@@ -2,6 +2,7 @@ import SwiftUI
 import MessageUI
 import JavaScriptCore
 import UIKit
+import AVKit
 
 // Native shell only: networking, regex, Messages composer, UI.
 // All behavior lives in core.js in the repo, fetched fresh every launch,
@@ -60,6 +61,10 @@ struct ContentView: View {
             if let mediaData, let img = UIImage(data: mediaData) {
                 Image(uiImage: img).resizable().scaledToFit()
                     .frame(maxHeight: 320).padding(.horizontal)
+            } else if let mediaData, mediaName.hasSuffix(".mp4"),
+                      let url = previewURL(mediaData) {
+                VideoPlayer(player: AVPlayer(url: url))
+                    .frame(height: 320).padding(.horizontal)
             }
             Button(busy ? "Fetching…" : (plan?.fetchLabel ?? "Random Ad")) {
                 Task { await fetchAd() }
@@ -162,6 +167,12 @@ struct ContentView: View {
         status = "No ad found — tap again"
     }
 
+    func previewURL(_ d: Data) -> URL? {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("randomad-preview.mp4")
+        try? d.write(to: url)
+        return url
+    }
     func imageExt(_ d: Data) -> String {
         if d.starts(with: [0x89, 0x50]) { return "png" }
         if d.starts(with: [0x47, 0x49]) { return "gif" }
