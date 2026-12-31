@@ -247,9 +247,8 @@ struct ContentView: View {
                     scripts.append(script.replacingOccurrences(of: "\\u0026", with: "&"))
                 }
             }
-            // Bundles first: preview images are rendered composites /
-            // video stills; the bundle holds the raw creative.
-            if !scripts.isEmpty || !urls.isEmpty { return scripts + urls }
+            // Composites (rendered previews) are fine to keep.
+            if !scripts.isEmpty || !urls.isEmpty { return (scripts + urls).shuffled() }
         }
         guard var text = String(data: data, encoding: .utf8) else { return nil }
         text = text.replacingOccurrences(of: "\\/", with: "/")
