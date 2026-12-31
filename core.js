@@ -1,6 +1,6 @@
 // RandomAd interchangeable core. Edit + push this file; the installed app
 // fetches it fresh on every launch. No rebuild, no re-sign.
-var CORE_VERSION = 11;
+var CORE_VERSION = 12;
 
 var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
  "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
@@ -274,7 +274,10 @@ function pickSubject() {
 function plan() {
   var picked = pickAdvertiser();
   var advertiser = picked.domain;
-  var format = 3; // video only: image plans kept returning still frames/composites
+  // Video-first: attempts 1-12 video only, then image fallback so a fetch
+  // still lands something. Shell injects ATTEMPT (1-based).
+  var attempt = (typeof ATTEMPT !== "undefined" && ATTEMPT) ? ATTEMPT : 1;
+  var format = attempt <= 12 ? 3 : pick([2, 2, 3]);
   return JSON.stringify({
     coreVersion: CORE_VERSION,
     advertiser: advertiser,
@@ -288,13 +291,17 @@ function plan() {
     imagePattern: "(?:https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+|https://displayads-formats\\.googleusercontent\\.com/ads/preview/content\\.js[^\"'\\s<]*)",
     videoPattern: "https://displayads-formats\\.googleusercontent\\.com/ads/preview/content\\.js[^\"'\\s<]*",
     bundlePattern: "https://[^\"'\\s\\\\]+\\.mp4[^\"'\\s\\\\]*",
+    // YouTube-embed creatives: shell extracts the ID and fetches a real
+    // mp4 from Jack's Oracle yt-dlp endpoint (token entered in-app).
+    youtubePattern: "(?:youtube\\.com/(?:embed/|watch\\?v=|shorts/)|youtu\\.be/|ytimg\\.com/vi/|\"videoId\"\\s*:\\s*\")([A-Za-z0-9_-]{11})",
+    ytEndpoint: "https://sleepmentalsystem.duckdns.org/ytad/",
     // Image quality filters, tuned here so changes are a core swap,
     // not a rebuild. whiteMax/flatMax: reject if that share of sampled
     // pixels is near-white / one dominant color. rejectAlpha: logo PNGs.
     // rejectStills: video plans never accept thumbnail images.
     // videoOnly: shell must not fall back to a bundle image when no mp4
     // is found (that fallback is where poster frames slip in).
-    filters: { whiteMax: 0.80, flatMax: 0.65, rejectAlpha: true, rejectStills: true, videoOnly: true },
+    filters: { whiteMax: 0.80, flatMax: 0.65, rejectAlpha: true, rejectStills: true, videoOnly: format === 3 },
     messageBody: "",
     subject: pickSubject(),
     fetchLabel: "Random Ad",

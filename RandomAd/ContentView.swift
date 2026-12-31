@@ -21,6 +21,8 @@ struct Plan: Decodable {
     var imagePattern: String
     var videoPattern: String
     var bundlePattern: String
+    var youtubePattern: String?
+    var ytEndpoint: String?
     var filters: Filters?
     var messageBody: String
     var subject: String?
@@ -53,6 +55,9 @@ struct ContentView: View {
     @State private var contacts: [Contact] = ContentView.loadContacts()
     @State private var learned: [String] =
         UserDefaults.standard.stringArray(forKey: "learnedAdvertisers") ?? []
+    @State private var ytToken: String =
+        UserDefaults.standard.string(forKey: "ytadToken") ?? ""
+    @State private var currentAttempt = 1
     @State private var selectedID: UUID?
     @State private var showContacts = false
 
@@ -122,7 +127,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showContacts) {
             ContactsView(contacts: $contacts, selectedID: $selectedID,
-                         onChange: saveContacts)
+                         ytToken: $ytToken, onChange: saveContacts)
         }
     }
 
@@ -141,6 +146,7 @@ struct ContentView: View {
         guard let ctx = JSContext() else { return nil }
         ctx.evaluateScript(js)
         ctx.setObject(learned, forKeyedSubscript: "LEARNED_ADVERTISERS" as NSString)
+        ctx.setObject(currentAttempt, forKeyedSubscript: "ATTEMPT" as NSString)
         guard let fn = ctx.objectForKeyedSubscript("plan"),
               let out = fn.call(withArguments: [])?.toString(),
               let data = out.data(using: .utf8) else { return nil }
@@ -170,6 +176,7 @@ struct ContentView: View {
         var maxTries = 12
         while attempt < maxTries {
             attempt += 1
+            currentAttempt = attempt
             guard let p = makePlan(coreJS) else { break }
             plan = p; maxTries = p.tries
             status = "Asking Google for \(p.advertiser) \(p.format == 2 ? "image" : "video")… (\(attempt)/\(maxTries))"
@@ -186,7 +193,8 @@ struct ContentView: View {
                     // Try every mp4 in the bundle, not just the first: the
                     // first match is often a tiny tracking/preview file.
                     var bestVideo: Data?
-                    for mp4 in allMatches(in: bundle, pattern: p.bundlePattern).prefix(6) {
+                    let mp4s = allMatches(in: bundle, pattern: p.bundlePattern)
+                    for mp4 in mp4s.prefix(6) {
                         if let data = await getData(mp4), data.count > 10000,
                            data.count > (bestVideo?.count ?? 0) { bestVideo = data }
                     }
@@ -196,9 +204,25 @@ struct ContentView: View {
                         status = "\(p.advertiser) video ready (\(data.count / 1024) KB) · pool \(learned.count)"
                         return
                     }
-                    // Video-only plans never fall back to a bundle image:
-                    // that image is a poster frame/composite, not the ad.
+                    // YouTube-embed creative: fetch a real mp4 via the
+                    // Oracle yt-dlp endpoint (token entered in Contacts).
+                    let ytID = p.youtubePattern.flatMap { firstCapture(in: bundle, pattern: $0) }
+                    if let ytID, let endpoint = p.ytEndpoint, !ytToken.isEmpty {
+                        status = "Fetching YouTube ad via Oracle…"
+                        if let data = await getData(endpoint + ytID,
+                                                    headers: ["X-YTad-Token": ytToken]),
+                           data.count > 10000 {
+                            mediaData = data; mediaName = "ad.mp4"
+                            learn(p)
+                            status = "\(p.advertiser) video ready (\(data.count / 1024) KB) · pool \(learned.count)"
+                            return
+                        }
+                    }
+                    // An image inside a bundle that also has a video is a
+                    // poster frame, never the ad. Only pure-image bundles
+                    // may fall back to their designed image.
                     if p.filters?.videoOnly ?? false { continue }
+                    if !mp4s.isEmpty || ytID != nil { continue }
                     // Responsive display bundle: pull the designed image out of it.
                     let imgPat = "(?:https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+|https://[^\"'<> ]+\\.(?:jpg|jpeg|png|gif)(?:\\?[^\"'<> ]*)?)"
                     var best: Data?
@@ -315,11 +339,13 @@ struct ContentView: View {
         return String(data: data, encoding: .utf8)?
             .replacingOccurrences(of: "\\/", with: "/")
     }
-    func getData(_ url: String) async -> Data? {
+    func getData(_ url: String, headers: [String: String] = [:]) async -> Data? {
         guard let u = URL(string: url) else { return nil }
         var req = URLRequest(url: u)
+        req.timeoutInterval = 150
         req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         req.setValue("application/vnd.github.raw+json", forHTTPHeaderField: "Accept")
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
@@ -332,11 +358,19 @@ struct ContentView: View {
     func firstMatch(in text: String, pattern: String) -> String? {
         allMatches(in: text, pattern: pattern).first
     }
+    func firstCapture(in text: String, pattern: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: pattern),
+              let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              m.numberOfRanges > 1,
+              let r = Range(m.range(at: 1), in: text) else { return nil }
+        return String(text[r])
+    }
 }
 
 struct ContactsView: View {
     @Binding var contacts: [Contact]
     @Binding var selectedID: UUID?
+    @Binding var ytToken: String
     var onChange: () -> Void
     @State private var name = ""
     @State private var destination = ""
@@ -362,6 +396,14 @@ struct ContactsView: View {
                 }
                 .onDelete { idx in
                     contacts.remove(atOffsets: idx); onChange()
+                }
+                Section("YouTube endpoint token") {
+                    SecureField("Token", text: $ytToken)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .onChange(of: ytToken) { _, v in
+                            UserDefaults.standard.set(v, forKey: "ytadToken")
+                        }
                 }
                 Section("Add contact") {
                     TextField("Name (Connor, Mom, …)", text: $name)
