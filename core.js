@@ -1,6 +1,6 @@
 // RandomAd interchangeable core. Edit + push this file; the installed app
 // fetches it fresh on every launch. No rebuild, no re-sign.
-var CORE_VERSION = 1;
+var CORE_VERSION = 2;
 
 var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
  "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
@@ -13,7 +13,7 @@ function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 // Returns a JSON string describing one fetch plan.
 function plan() {
   var advertiser = pick(ADVERTISERS);
-  var format = pick([1, 3]); // 1 = image, 3 = video
+  var format = pick([2, 3]); // 2 = image, 3 = video (1 = text, excluded: renders like a screenshot)
   return JSON.stringify({
     coreVersion: CORE_VERSION,
     advertiser: advertiser,
