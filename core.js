@@ -1,6 +1,6 @@
 // RandomAd interchangeable core. Edit + push this file; the installed app
 // fetches it fresh on every launch. No rebuild, no re-sign.
-var CORE_VERSION = 10;
+var CORE_VERSION = 11;
 
 var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
  "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
@@ -137,9 +137,9 @@ function pickAdvertiser() {
   var roll = Math.random();
   if (learned.length && roll < 0.30)
     return { domain: pick(learned), source: "learned" };
-  if (roll < (learned.length ? 0.70 : 0.55))
+  if (roll < (learned.length ? 0.75 : 0.60))
     return { domain: pick(OBSCURE_ADVERTISERS), source: "obscure" };
-  if (roll < (learned.length ? 0.85 : 0.80))
+  if (roll < 0.95)
     return { domain: pick(ADVERTISERS), source: "main" };
   return { domain: genDomain(), source: "generated" };
 }
@@ -281,7 +281,7 @@ function plan() {
     advertiserSource: picked.source,
     nextCandidate: genDomain(),
     format: format,
-    tries: 20,
+    tries: 24,
     endpoint: "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchCreatives?authuser=",
     payload: JSON.stringify({"2":40,"3":{"4":format,"8":[2840],
       "12":{"1":advertiser,"2":true}},"7":{"1":1,"2":0,"3":2840}}),

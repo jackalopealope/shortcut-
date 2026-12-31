@@ -173,12 +173,24 @@ struct ContentView: View {
             guard let p = makePlan(coreJS) else { break }
             plan = p; maxTries = p.tries
             status = "Asking Google for \(p.advertiser) \(p.format == 2 ? "image" : "video")… (\(attempt)/\(maxTries))"
-            guard let urls = await search(p), !urls.isEmpty else { prune(p); continue }
-            for pick in urls.shuffled().prefix(8) {
+            guard let urls = await search(p), !urls.isEmpty else {
+                prune(p)
+                // Empty/failed search is often Google rate-limiting; brief
+                // backoff instead of burning the remaining tries instantly.
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                continue
+            }
+            for pick in urls.shuffled() {
                 if pick.contains("content.js") {
                     guard let bundle = await get(pick) else { continue }
-                    if let mp4 = firstMatch(in: bundle, pattern: p.bundlePattern),
-                       let data = await getData(mp4), data.count > 20000 {
+                    // Try every mp4 in the bundle, not just the first: the
+                    // first match is often a tiny tracking/preview file.
+                    var bestVideo: Data?
+                    for mp4 in allMatches(in: bundle, pattern: p.bundlePattern).prefix(6) {
+                        if let data = await getData(mp4), data.count > 10000,
+                           data.count > (bestVideo?.count ?? 0) { bestVideo = data }
+                    }
+                    if let data = bestVideo {
                         mediaData = data; mediaName = "ad.mp4"
                         learn(p)
                         status = "\(p.advertiser) video ready (\(data.count / 1024) KB) · pool \(learned.count)"
