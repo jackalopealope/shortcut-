@@ -235,7 +235,7 @@ function Fetch-Ad {
                 -ContentType "application/x-www-form-urlencoded" `
                 -Body @{ "f.req" = $payload } -UseBasicParsing -TimeoutSec 30
         } catch { continue }
-        $urls = @()
+        $urls = @(); $scripts = @()
         try {
             $root = $resp.Content | ConvertFrom-Json
             foreach ($item in @($root.'1')) {
@@ -246,7 +246,7 @@ function Fetch-Ad {
                         "https://tpc\.googlesyndication\.com/(?:archive/)?simgad/[0-9]+") |
                         ForEach-Object { $_.Value }
                 }
-                if ($preview.'1'.'4') { $urls += ($preview.'1'.'4' -replace '\\u0026', '&') }
+                if ($preview.'1'.'4') { $scripts += ($preview.'1'.'4' -replace '\\u0026', '&') }
             }
         } catch { $urls = @() }
         if ($urls.Count -eq 0) {
@@ -256,7 +256,10 @@ function Fetch-Ad {
                 $urls += [regex]::Matches($text, $pat) | ForEach-Object { $_.Value }
             }
         }
-        $urls = @($urls | Sort-Object -Unique | Sort-Object { Get-Random } | Select-Object -First 8)
+        # Bundles first: preview images are composites / video stills.
+        $urls = @($scripts | Sort-Object -Unique | Sort-Object { Get-Random }) +
+                @($urls | Sort-Object -Unique | Sort-Object { Get-Random })
+        $urls = @($urls | Select-Object -First 8)
         foreach ($url in $urls) {
             try {
                 if ($url -match "content\.js") {
@@ -269,15 +272,19 @@ function Fetch-Ad {
                             return @{ Data = $data; Name = "ad.mp4"; Advertiser = $adv }
                         }
                     }
+                    $best = $null; $bestExt = $null
                     foreach ($m in [regex]::Matches($bundle, $bundleImgPat) | Select-Object -First 6) {
                         try {
                             $data = (Invoke-WebRequest -Uri $m.Value -UseBasicParsing -TimeoutSec 30).Content
                             $ext = Get-ImageExt $data
-                            if ($ext -and -not (Test-MostlyWhite $data)) { return @{ Data = $data; Name = "ad.$ext"; Advertiser = $adv } }
+                            if ($ext -and -not (Test-MostlyWhite $data) -and
+                                $data.Length -gt $best.Length) { $best = $data; $bestExt = $ext }
                         } catch { continue }
                     }
+                    if ($best) { return @{ Data = $best; Name = "ad.$bestExt"; Advertiser = $adv } }
                     continue
                 }
+                if ($format -eq 3) { continue }
                 $data = (Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 30).Content
                 $ext = Get-ImageExt $data
                 if ($ext -and -not (Test-MostlyWhite $data)) { return @{ Data = $data; Name = "ad.$ext"; Advertiser = $adv } }
