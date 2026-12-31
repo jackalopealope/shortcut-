@@ -21,6 +21,7 @@ struct Plan: Decodable {
     var bundlePattern: String
     var filters: Filters?
     var messageBody: String
+    var subject: String?
     var fetchLabel: String
     var sendLabel: String
 }
@@ -101,7 +102,8 @@ struct ContentView: View {
                 if let dest = selected?.destination, dest.contains("@") {
                     if MFMailComposeViewController.canSendMail() {
                         MailComposer(data: mediaData, filename: mediaName,
-                                     body: plan?.messageBody ?? "", recipient: dest)
+                                     body: plan?.messageBody ?? "",
+                                     subject: plan?.subject ?? "", recipient: dest)
                     } else {
                         Text("That contact is an email, but Mail isn't set up on this phone. Sending email through Messages relays via your carrier gateway without TLS and Gmail blocks it. Set up Mail, or use a phone number for this contact.")
                             .padding()
@@ -343,11 +345,12 @@ struct ContactsView: View {
 }
 
 struct MailComposer: UIViewControllerRepresentable {
-    let data: Data; let filename: String; let body: String; let recipient: String
+    let data: Data; let filename: String; let body: String; let subject: String; let recipient: String
     func makeUIViewController(context: Context) -> MFMailComposeViewController {
         let vc = MFMailComposeViewController()
         vc.mailComposeDelegate = context.coordinator
         vc.setToRecipients([recipient])
+        vc.setSubject(subject)
         vc.setMessageBody(body, isHTML: false)
         let mime = filename.hasSuffix(".mp4") ? "video/mp4"
             : filename.hasSuffix(".png") ? "image/png"

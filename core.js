@@ -1,6 +1,6 @@
 // RandomAd interchangeable core. Edit + push this file; the installed app
 // fetches it fresh on every launch. No rebuild, no re-sign.
-var CORE_VERSION = 6;
+var CORE_VERSION = 7;
 
 var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
  "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
@@ -34,6 +34,131 @@ var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepo
 
 function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
+// Intentionally spammy email subjects: fixed classics plus opener/core/closer
+// combos (28 x 50 x 26 = ~36k combinations). Edit here, no rebuild needed
+// once the shell reads plan.subject.
+var SUBJECT_OPENERS = ["CONGRATS!!","URGENT:","BREAKING:","WARNING:","FINAL NOTICE:",
+ "SHOCKING:","EXCLUSIVE:","LIMITED TIME ONLY:","ACT NOW:","DO NOT DELETE:",
+ "OPEN IMMEDIATELY:","You've been SELECTED:","As seen on TV:","Doctors HATE this:",
+ "Scientists are STUNNED:","Local mom discovers","Banks are FURIOUS:",
+ "The government doesn't want you to know:","100% REAL:","NO SCAM:","FREE*",
+ "WINNER:","IMPORTANT!!!","ATTENTION:","Last chance:","Miracle breakthrough:",
+ "They tried to BAN this:","Revealed at last:"];
+var SUBJECT_CORES = ["one weird trick to melt belly fat overnight",
+ "one weird trick to whiten your teeth in 5 minutes",
+ "one weird trick to make $5,000 a week from your couch",
+ "one weird trick to regrow your hair by Tuesday",
+ "one weird trick to pay off your mortgage in 3 days",
+ "one weird trick to boost your credit score 200 points",
+ "one weird trick to fall asleep in 8 seconds",
+ "one weird trick to look 20 years younger",
+ "one weird trick to double your phone battery",
+ "one weird trick to get free gift cards forever",
+ "this simple trick to shrink your pores instantly",
+ "this simple trick to unclog anything in seconds",
+ "the secret to earning passive income while you sleep",
+ "the secret ingredient in your kitchen that changes EVERYTHING",
+ "what happens next will SHOCK you",
+ "what she found in her attic left everyone speechless",
+ "number 7 will blow your mind","number 3 made us cry",
+ "you have (1) unclaimed prize waiting",
+ "your name was drawn in our monthly giveaway",
+ "a local dad earns $8,437/month with this method",
+ "a grandma from Ohio discovered this loophole",
+ "this vegetable is actually destroying your body",
+ "this common household item is secretly toxic",
+ "why you should NEVER charge your phone at night",
+ "why dentists are begging you to stop doing this",
+ "the 5-second morning ritual that changes everything",
+ "eat this before bed and watch what happens",
+ "put a spoon under your pillow and see what happens",
+ "rich people don't want you to know this loophole",
+ "the coupon trick stores are trying to hide",
+ "how to get paid to watch videos all day",
+ "how to turn $10 into $10,000 (legally??)",
+ "your horoscope says today is THE day",
+ "a secret admirer has sent you something",
+ "you've won a free cruise (just pay shipping)",
+ "claim your free iPhone before they're gone",
+ "your warranty is about to expire",
+ "make money fast working from home",
+ "lose weight fast with this one fruit",
+ "your computer is running slow for one reason",
+ "this app pays you just for walking",
+ "the battery hack phone companies hate",
+ "how to get unlimited everything for free",
+ "a millionaire's morning routine exposed",
+ "the toothpaste trick that went viral",
+ "why everyone is putting foil on their doorknob",
+ "this $2 item is selling out everywhere",
+ "the pillow trick for perfect sleep",
+ "how to remember everything you read"];
+var SUBJECT_CLOSERS = ["!!!","(number 7 will SHOCK you)","(NOT CLICKBAIT)",
+ "(gone wrong)","100% REAL NO SCAM","send to all of your friends",
+ "forward to 10 friends for good luck","offer ends in 10 minutes",
+ "while supplies last","*terms and conditions apply","*not actually free",
+ "you won't believe #4","doctors are speechless","click before it's deleted",
+ "this expires TONIGHT","no purchase necessary*","results may vary wildly",
+ "as seen nowhere on TV","your friends already claimed theirs",
+ "don't be the last to know","this changes EVERYTHING","(emotional)","(real)",
+ "hurry, only 3 left!!","share before they take it down",""];
+var SUBJECTS = ["SEND TO ALL OF YOUR FRIENDS",
+ "FORWARD THIS TO 10 PEOPLE OR ELSE",
+ "Send this to 10 friends in the next 10 minutes for good luck",
+ "If you don't forward this, 7 years of bad luck",
+ "AOL will send you $100 for forwarding this email",
+ "Bill Gates is giving away his fortune (forward this)",
+ "You won't BELIEVE what happens next!",
+ "She opened the door and you won't believe what happened next",
+ "He put a grape in the microwave. What happened next stunned scientists",
+ "One weird trick to lose belly fat (doctors hate him!)",
+ "Local man discovers one weird trick, doctors are FURIOUS",
+ "CONGRATULATIONS! You've been selected!",
+ "YOU'RE OUR 1,000,000TH VISITOR!!!",
+ "Claim your prize NOW!!!",
+ "FREE FREE FREE (just pay $49.99 shipping)",
+ "URGENT: your immediate response is required",
+ "Re: Re: Re: Fwd: Fwd: Fwd: READ THIS!!!",
+ "Fwd: Fwd: Fwd: this is so true lol",
+ "DO NOT OPEN THIS EMAIL (you opened it)",
+ "This email will self-destruct in 10 seconds",
+ "Your lucky number is 7. Forward to keep the luck",
+ "Make a wish and send this to 10 people",
+ "An angel is watching over you, pass it on",
+ "If you love your mom, forward this",
+ "98% of people can't read this without crying",
+ "Test your IQ with this one question!!!",
+ "Your results are in!!!",
+ "You have (3) new messages waiting",
+ "Someone has a crush on you!!!",
+ "Find out who viewed your profile!!!",
+ "Hot deal alert: 90% OFF everything (today only)",
+ "Your cart misses you!!!",
+ "We miss you! Come back for 5% off*",
+ "Last chance to save (again)",
+ "Sale ends soon (it never ends)",
+ "BUY NOW PAY LATER FOREVER",
+ "0% APR* (*for 3 minutes)",
+ "You qualify for a loan you didn't ask for",
+ "Your pre-approval is waiting!!!",
+ "Refinance everything you own TODAY",
+ "Work from home, make $10,000/week, no experience",
+ "Be your own boss!!! (terms apply)",
+ "Join my team, it's not a pyramid, it's a triangle",
+ "Essential oils cured my everything",
+ "This crystal will fix your life",
+ "Your chakras are misaligned (open to fix)",
+ "Mercury is in retrograde and it's YOUR fault",
+ "The moon has a message for you",
+ "Open for a surprise!!! (it's this email)"];
+
+function pickSubject() {
+  if (Math.random() < 0.4) return pick(SUBJECTS);
+  var closer = pick(SUBJECT_CLOSERS);
+  return pick(SUBJECT_OPENERS) + " " + pick(SUBJECT_CORES) +
+    (closer ? " " + closer : "");
+}
+
 // Called by the native shell each time the button is tapped.
 // Returns a JSON string describing one fetch plan.
 function plan() {
@@ -56,6 +181,7 @@ function plan() {
     // rejectStills: video plans never accept thumbnail images.
     filters: { whiteMax: 0.80, flatMax: 0.65, rejectAlpha: true, rejectStills: true },
     messageBody: "",
+    subject: pickSubject(),
     fetchLabel: "Random Ad",
     sendLabel: "Send"
   });
