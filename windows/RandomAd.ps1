@@ -306,7 +306,7 @@ function Send-Ad {
     $secure = ConvertTo-SecureString $config.appPasswordEnc
     $cred = New-Object System.Management.Automation.PSCredential($config.sender, $secure)
     Write-Host "Sending $($ad.Advertiser) ad to $($to.name) <$($to.email)>..."
-    Send-MailMessage -From $config.sender -To $to.email -Subject " " -Body "" `
+    Send-MailMessage -From $config.sender -To $to.email -Subject " " -Body " " `
         -Attachments $tmp -SmtpServer "smtp.gmail.com" -Port 587 -UseSsl -Credential $cred
     Remove-Item $tmp -Force -ErrorAction SilentlyContinue
     Write-Host "Sent."
