@@ -198,10 +198,17 @@ struct ContentView: View {
         guard let buf = ctx.data else { return true }
         let px = buf.bindMemory(to: UInt8.self, capacity: 32 * 32 * 4)
         var white = 0
+        var buckets: [Int: Int] = [:]
         for i in 0..<(32 * 32) {
-            if px[i * 4] > 242, px[i * 4 + 1] > 242, px[i * 4 + 2] > 242 { white += 1 }
+            let r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2]
+            if r > 242, g > 242, b > 242 { white += 1 }
+            let key = (Int(r) >> 4) << 8 | (Int(g) >> 4) << 4 | (Int(b) >> 4)
+            buckets[key, default: 0] += 1
         }
-        return Double(white) / Double(32 * 32) < 0.80
+        if Double(white) / Double(32 * 32) >= 0.80 { return false }
+        // Flat logo tiles (one dominant color) are not designed creatives.
+        let top = buckets.values.max() ?? 0
+        return Double(top) / Double(32 * 32) < 0.65
     }
     func imageExt(_ d: Data) -> String {
         if d.starts(with: [0x89, 0x50]) { return "png" }
