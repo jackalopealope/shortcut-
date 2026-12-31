@@ -293,15 +293,19 @@ function Test-MostlyWhite($data) {
         $ms = New-Object IO.MemoryStream(,$data)
         $bmp = [Drawing.Image]::FromStream($ms)
         $small = New-Object Drawing.Bitmap($bmp, 32, 32)
-        $white = 0
+        $white = 0; $buckets = @{}
         for ($y = 0; $y -lt 32; $y++) {
             for ($x = 0; $x -lt 32; $x++) {
                 $c = $small.GetPixel($x, $y)
                 if ($c.R -gt 242 -and $c.G -gt 242 -and $c.B -gt 242) { $white++ }
+                $key = (($c.R -shr 4) -shl 8) -bor (($c.G -shr 4) -shl 4) -bor ($c.B -shr 4)
+                $buckets[$key] = 1 + [int]$buckets[$key]
             }
         }
         $small.Dispose(); $bmp.Dispose(); $ms.Dispose()
-        return ($white / 1024.0) -ge 0.80
+        if (($white / 1024.0) -ge 0.80) { return $true }
+        $top = ($buckets.Values | Measure-Object -Maximum).Maximum
+        return ($top / 1024.0) -ge 0.65
     } catch { return $false }
 }
 
