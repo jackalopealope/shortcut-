@@ -12,6 +12,8 @@ let coreURL = "https://api.github.com/repos/jackalopealope/shortcut-/contents/co
 struct Plan: Decodable {
     var coreVersion: Int
     var advertiser: String
+    var advertiserSource: String?
+    var nextCandidate: String?
     var format: Int
     var tries: Int
     var endpoint: String
@@ -49,6 +51,8 @@ struct ContentView: View {
     @State private var coreJS: String?
     @State private var plan: Plan?
     @State private var contacts: [Contact] = ContentView.loadContacts()
+    @State private var learned: [String] =
+        UserDefaults.standard.stringArray(forKey: "learnedAdvertisers") ?? []
     @State private var selectedID: UUID?
     @State private var showContacts = false
 
@@ -127,7 +131,7 @@ struct ContentView: View {
         let bust = "\(coreURL)?t=\(Int(Date().timeIntervalSince1970))"
         if let js = await get(bust), let p = makePlan(js) {
             coreJS = js; plan = p
-            status = "Core v\(p.coreVersion) loaded — tap for a random ad"
+            status = "Core v\(p.coreVersion) loaded — pool \(learned.count) learned — tap for a random ad"
         } else {
             status = "Couldn't load core.js — check connection, tap Reload core"
         }
@@ -136,10 +140,27 @@ struct ContentView: View {
     func makePlan(_ js: String) -> Plan? {
         guard let ctx = JSContext() else { return nil }
         ctx.evaluateScript(js)
+        ctx.setObject(learned, forKeyedSubscript: "LEARNED_ADVERTISERS" as NSString)
         guard let fn = ctx.objectForKeyedSubscript("plan"),
               let out = fn.call(withArguments: [])?.toString(),
               let data = out.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(Plan.self, from: data)
+    }
+
+    // Every successful find grows the on-device pool: the winning
+    // advertiser (proven to have ads) plus one fresh generated candidate
+    // from the plan, so the pool gains at least one site per ad found.
+    func learn(_ p: Plan) {
+        if !learned.contains(p.advertiser) { learned.append(p.advertiser) }
+        if let c = p.nextCandidate, !learned.contains(c) { learned.append(c) }
+        UserDefaults.standard.set(learned, forKey: "learnedAdvertisers")
+    }
+    // A learned site that returns nothing when tried gets culled, so dead
+    // candidates don't accumulate. Proven sites re-enter on their next win.
+    func prune(_ p: Plan) {
+        guard p.advertiserSource == "learned" else { return }
+        learned.removeAll { $0 == p.advertiser }
+        UserDefaults.standard.set(learned, forKey: "learnedAdvertisers")
     }
 
     func fetchAd() async {
@@ -152,14 +173,15 @@ struct ContentView: View {
             guard let p = makePlan(coreJS) else { break }
             plan = p; maxTries = p.tries
             status = "Asking Google for \(p.advertiser) \(p.format == 2 ? "image" : "video")… (\(attempt)/\(maxTries))"
-            guard let urls = await search(p), !urls.isEmpty else { continue }
+            guard let urls = await search(p), !urls.isEmpty else { prune(p); continue }
             for pick in urls.shuffled().prefix(8) {
                 if pick.contains("content.js") {
                     guard let bundle = await get(pick) else { continue }
                     if let mp4 = firstMatch(in: bundle, pattern: p.bundlePattern),
                        let data = await getData(mp4), data.count > 20000 {
                         mediaData = data; mediaName = "ad.mp4"
-                        status = "\(p.advertiser) video ready (\(data.count / 1024) KB)"
+                        learn(p)
+                        status = "\(p.advertiser) video ready (\(data.count / 1024) KB) · pool \(learned.count)"
                         return
                     }
                     // Video-only plans never fall back to a bundle image:
@@ -174,7 +196,8 @@ struct ContentView: View {
                     }
                     if let best {
                         mediaData = best; mediaName = "ad." + imageExt(best)
-                        status = "\(p.advertiser) image ready (\(best.count / 1024) KB)"
+                        learn(p)
+                        status = "\(p.advertiser) image ready (\(best.count / 1024) KB) · pool \(learned.count)"
                         return
                     }
                     continue
@@ -182,7 +205,8 @@ struct ContentView: View {
                 if (p.format == 3 && (p.filters?.rejectStills ?? true)) || (p.filters?.videoOnly ?? false) { continue }
                 guard let data = await getData(pick), isDesignedImage(data, p.filters) else { continue }
                 mediaData = data; mediaName = "ad." + imageExt(data)
-                status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
+                learn(p)
+                status = "\(p.advertiser) image ready (\(data.count / 1024) KB) · pool \(learned.count)"
                 return
             }
         }

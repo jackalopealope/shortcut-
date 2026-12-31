@@ -1,6 +1,6 @@
 // RandomAd interchangeable core. Edit + push this file; the installed app
 // fetches it fresh on every launch. No rebuild, no re-sign.
-var CORE_VERSION = 9;
+var CORE_VERSION = 10;
 
 var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
  "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
@@ -117,11 +117,31 @@ var GEN_SUFFIX = ["","","","","pro","max","x","ly","ify","hub","co","labs","dire
  "now","today","usa","shop","store","deals","official"];
 var GEN_TLD = [".com",".com",".com",".com",".io",".co",".shop",".store",".online",".site"];
 
-function pickAdvertiser() {
-  var roll = Math.random();
-  if (roll < 0.55) return pick(OBSCURE_ADVERTISERS);
-  if (roll < 0.80) return pick(ADVERTISERS);
+function genDomain() {
   return pick(GEN_A) + pick(GEN_B) + pick(GEN_SUFFIX) + pick(GEN_TLD);
+}
+
+// Learned pool: sites the shell has stored on-device. Every successful
+// find adds the winning advertiser plus one fresh generated candidate
+// (plan.nextCandidate), so the pool grows by at least one per ad found.
+// Shell injects LEARNED_ADVERTISERS before calling plan(); older shells
+// don't, and the pool simply stays empty there.
+function learnedPool() {
+  return (typeof LEARNED_ADVERTISERS !== "undefined" &&
+          LEARNED_ADVERTISERS && LEARNED_ADVERTISERS.length)
+    ? LEARNED_ADVERTISERS : [];
+}
+
+function pickAdvertiser() {
+  var learned = learnedPool();
+  var roll = Math.random();
+  if (learned.length && roll < 0.30)
+    return { domain: pick(learned), source: "learned" };
+  if (roll < (learned.length ? 0.70 : 0.55))
+    return { domain: pick(OBSCURE_ADVERTISERS), source: "obscure" };
+  if (roll < (learned.length ? 0.85 : 0.80))
+    return { domain: pick(ADVERTISERS), source: "main" };
+  return { domain: genDomain(), source: "generated" };
 }
 
 // Intentionally spammy email subjects: fixed classics plus opener/core/closer
@@ -252,11 +272,14 @@ function pickSubject() {
 // Called by the native shell each time the button is tapped.
 // Returns a JSON string describing one fetch plan.
 function plan() {
-  var advertiser = pickAdvertiser();
+  var picked = pickAdvertiser();
+  var advertiser = picked.domain;
   var format = 3; // video only: image plans kept returning still frames/composites
   return JSON.stringify({
     coreVersion: CORE_VERSION,
     advertiser: advertiser,
+    advertiserSource: picked.source,
+    nextCandidate: genDomain(),
     format: format,
     tries: 20,
     endpoint: "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchCreatives?authuser=",
