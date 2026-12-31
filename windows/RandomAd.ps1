@@ -298,6 +298,11 @@ function Send-Ad {
     if (-not $ad) { Write-Host "No ad found - run it again."; return }
     $tmp = Join-Path $env:TEMP $ad.Name
     [IO.File]::WriteAllBytes($tmp, $ad.Data)
+    Write-Host "Preview opening: $($ad.Advertiser) $($ad.Name) ($([math]::Round($ad.Data.Length/1KB)) KB)"
+    Start-Process $tmp
+    $confirm = Read-Host "Send this to $($to.name) <$($to.email)>? (y = send, r = fetch a different ad, n = cancel)"
+    if ($confirm -eq "r") { Remove-Item $tmp -Force -ErrorAction SilentlyContinue; Send-Ad; return }
+    if ($confirm -ne "y") { Write-Host "Cancelled, nothing sent."; Remove-Item $tmp -Force -ErrorAction SilentlyContinue; return }
     $secure = ConvertTo-SecureString $config.appPasswordEnc
     $cred = New-Object System.Management.Automation.PSCredential($config.sender, $secure)
     Write-Host "Sending $($ad.Advertiser) ad to $($to.name) <$($to.email)>..."
