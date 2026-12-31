@@ -31,6 +31,7 @@ struct Filters: Decodable {
     var flatMax: Double?
     var rejectAlpha: Bool?
     var rejectStills: Bool?
+    var videoOnly: Bool?
 }
 
 struct Contact: Identifiable, Codable, Hashable {
@@ -161,6 +162,9 @@ struct ContentView: View {
                         status = "\(p.advertiser) video ready (\(data.count / 1024) KB)"
                         return
                     }
+                    // Video-only plans never fall back to a bundle image:
+                    // that image is a poster frame/composite, not the ad.
+                    if p.filters?.videoOnly ?? false { continue }
                     // Responsive display bundle: pull the designed image out of it.
                     let imgPat = "(?:https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+|https://[^\"'<> ]+\\.(?:jpg|jpeg|png|gif)(?:\\?[^\"'<> ]*)?)"
                     var best: Data?
@@ -175,7 +179,7 @@ struct ContentView: View {
                     }
                     continue
                 }
-                if p.format == 3, p.filters?.rejectStills ?? true { continue }
+                if (p.format == 3 && (p.filters?.rejectStills ?? true)) || (p.filters?.videoOnly ?? false) { continue }
                 guard let data = await getData(pick), isDesignedImage(data, p.filters) else { continue }
                 mediaData = data; mediaName = "ad." + imageExt(data)
                 status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"

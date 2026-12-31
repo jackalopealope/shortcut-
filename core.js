@@ -1,6 +1,6 @@
 // RandomAd interchangeable core. Edit + push this file; the installed app
 // fetches it fresh on every launch. No rebuild, no re-sign.
-var CORE_VERSION = 7;
+var CORE_VERSION = 8;
 
 var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
  "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
@@ -163,12 +163,12 @@ function pickSubject() {
 // Returns a JSON string describing one fetch plan.
 function plan() {
   var advertiser = pick(ADVERTISERS);
-  var format = pick([2, 2, 3]); // 2 = image, 3 = video (1 = text, excluded: renders like a screenshot)
+  var format = 3; // video only: image plans kept returning still frames/composites
   return JSON.stringify({
     coreVersion: CORE_VERSION,
     advertiser: advertiser,
     format: format,
-    tries: 12,
+    tries: 16,
     endpoint: "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchCreatives?authuser=",
     payload: JSON.stringify({"2":40,"3":{"4":format,"8":[2840],
       "12":{"1":advertiser,"2":true}},"7":{"1":1,"2":0,"3":2840}}),
@@ -179,7 +179,9 @@ function plan() {
     // not a rebuild. whiteMax/flatMax: reject if that share of sampled
     // pixels is near-white / one dominant color. rejectAlpha: logo PNGs.
     // rejectStills: video plans never accept thumbnail images.
-    filters: { whiteMax: 0.80, flatMax: 0.65, rejectAlpha: true, rejectStills: true },
+    // videoOnly: shell must not fall back to a bundle image when no mp4
+    // is found (that fallback is where poster frames slip in).
+    filters: { whiteMax: 0.80, flatMax: 0.65, rejectAlpha: true, rejectStills: true, videoOnly: true },
     messageBody: "",
     subject: pickSubject(),
     fetchLabel: "Random Ad",
