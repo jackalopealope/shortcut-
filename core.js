@@ -1,6 +1,6 @@
 // RandomAd interchangeable core. Edit + push this file; the installed app
 // fetches it fresh on every launch. No rebuild, no re-sign.
-var CORE_VERSION = 3;
+var CORE_VERSION = 4;
 
 var ADVERTISERS = ["walmart.com","target.com","nike.com","bestbuy.com","homedepot.com",
  "lowes.com","costco.com","mcdonalds.com","adidas.com","samsung.com","apple.com",
@@ -50,7 +50,7 @@ function plan() {
     imagePattern: "(?:https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+|https://displayads-formats\\.googleusercontent\\.com/ads/preview/content\\.js[^\"'\\s<]*)",
     videoPattern: "https://displayads-formats\\.googleusercontent\\.com/ads/preview/content\\.js[^\"'\\s<]*",
     bundlePattern: "https://[^\"'\\s\\\\]+\\.mp4[^\"'\\s\\\\]*",
-    messageBody: "random ad",
+    messageBody: "",
     fetchLabel: "Random Ad",
     sendLabel: "Send to Connor"
   });
