@@ -6,7 +6,7 @@ import UIKit
 // Native shell only: networking, regex, Messages composer, UI.
 // All behavior lives in core.js in the repo, fetched fresh every launch,
 // so updates are a push to core.js — no rebuild, no re-sign.
-let coreURL = "https://raw.githubusercontent.com/jackalopealope/Shortcut-/main/core.js"
+let coreURL = "https://api.github.com/repos/jackalopealope/shortcut-/contents/core.js"
 
 struct Plan: Decodable {
     var coreVersion: Int
@@ -147,6 +147,7 @@ struct ContentView: View {
         guard let u = URL(string: url) else { return nil }
         var req = URLRequest(url: u)
         req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        req.setValue("application/vnd.github.raw+json", forHTTPHeaderField: "Accept")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
