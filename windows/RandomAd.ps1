@@ -289,7 +289,12 @@ function Fetch-Ad {
 
 function Get-ImageExt($data) {
     if ($data.Length -lt 4) { return $null }
-    if ($data[0] -eq 0x89 -and $data[1] -eq 0x50) { return "png" }
+    if ($data[0] -eq 0x89 -and $data[1] -eq 0x50) {
+        # Reject alpha-channel PNGs (IHDR color type 4/6): logo assets,
+        # not designed creatives.
+        if ($data.Length -gt 26 -and ($data[25] -eq 4 -or $data[25] -eq 6)) { return $null }
+        return "png"
+    }
     if ($data[0] -eq 0x47 -and $data[1] -eq 0x49) { return "gif" }
     if ($data[0] -eq 0xFF -and $data[1] -eq 0xD8) { return "jpg" }
     return $null
