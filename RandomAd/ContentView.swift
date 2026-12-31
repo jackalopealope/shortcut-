@@ -154,7 +154,7 @@ struct ContentView: View {
                     // Responsive display bundle: pull the designed image out of it.
                     let imgPat = "(?:https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+|https://[^\"'<> ]+\\.(?:jpg|jpeg|png|gif)(?:\\?[^\"'<> ]*)?)"
                     for img in allMatches(in: bundle, pattern: imgPat).prefix(6) {
-                        if let data = await getData(img), UIImage(data: data) != nil {
+                        if let data = await getData(img), isDesignedImage(data) {
                             mediaData = data; mediaName = "ad." + imageExt(data)
                             status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
                             return
@@ -162,7 +162,7 @@ struct ContentView: View {
                     }
                     continue
                 }
-                guard let data = await getData(pick), UIImage(data: data) != nil else { continue }
+                guard let data = await getData(pick), isDesignedImage(data) else { continue }
                 mediaData = data; mediaName = "ad." + imageExt(data)
                 status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
                 return
@@ -176,6 +176,15 @@ struct ContentView: View {
             .appendingPathComponent("randomad-preview.mp4")
         try? d.write(to: url)
         return url
+    }
+    func isDesignedImage(_ d: Data) -> Bool {
+        guard let img = UIImage(data: d), let cg = img.cgImage else { return false }
+        // Logo assets are PNGs with an alpha channel; designed creatives
+        // are opaque. Reject alpha so a bare logo never wins the pick.
+        switch cg.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast: return true
+        default: return false
+        }
     }
     func imageExt(_ d: Data) -> String {
         if d.starts(with: [0x89, 0x50]) { return "png" }
