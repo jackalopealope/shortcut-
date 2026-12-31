@@ -90,10 +90,14 @@ struct ContentView: View {
         .task { await loadCore() }
         .sheet(isPresented: $showComposer) {
             if let mediaData {
-                if let dest = selected?.destination, dest.contains("@"),
-                   MFMailComposeViewController.canSendMail() {
-                    MailComposer(data: mediaData, filename: mediaName,
-                                 body: plan?.messageBody ?? "", recipient: dest)
+                if let dest = selected?.destination, dest.contains("@") {
+                    if MFMailComposeViewController.canSendMail() {
+                        MailComposer(data: mediaData, filename: mediaName,
+                                     body: plan?.messageBody ?? "", recipient: dest)
+                    } else {
+                        Text("That contact is an email, but Mail isn't set up on this phone. Sending email through Messages relays via your carrier gateway without TLS and Gmail blocks it. Set up Mail, or use a phone number for this contact.")
+                            .padding()
+                    }
                 } else {
                     MessageComposer(data: mediaData, filename: mediaName,
                                     body: plan?.messageBody ?? "",
