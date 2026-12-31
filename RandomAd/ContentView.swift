@@ -19,9 +19,17 @@ struct Plan: Decodable {
     var imagePattern: String
     var videoPattern: String
     var bundlePattern: String
+    var filters: Filters?
     var messageBody: String
     var fetchLabel: String
     var sendLabel: String
+}
+
+struct Filters: Decodable {
+    var whiteMax: Double?
+    var flatMax: Double?
+    var rejectAlpha: Bool?
+    var rejectStills: Bool?
 }
 
 struct Contact: Identifiable, Codable, Hashable {
@@ -155,7 +163,7 @@ struct ContentView: View {
                     let imgPat = "(?:https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+|https://[^\"'<> ]+\\.(?:jpg|jpeg|png|gif)(?:\\?[^\"'<> ]*)?)"
                     var best: Data?
                     for img in allMatches(in: bundle, pattern: imgPat).prefix(6) {
-                        if let data = await getData(img), isDesignedImage(data),
+                        if let data = await getData(img), isDesignedImage(data, p.filters),
                            data.count > (best?.count ?? 0) { best = data }
                     }
                     if let best {
@@ -165,8 +173,8 @@ struct ContentView: View {
                     }
                     continue
                 }
-                if p.format == 3 { continue }  // video plan: stills are thumbnails
-                guard let data = await getData(pick), isDesignedImage(data) else { continue }
+                if p.format == 3, p.filters?.rejectStills ?? true { continue }
+                guard let data = await getData(pick), isDesignedImage(data, p.filters) else { continue }
                 mediaData = data; mediaName = "ad." + imageExt(data)
                 status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
                 return
@@ -181,13 +189,15 @@ struct ContentView: View {
         try? d.write(to: url)
         return url
     }
-    func isDesignedImage(_ d: Data) -> Bool {
+    func isDesignedImage(_ d: Data, _ f: Filters?) -> Bool {
         guard let img = UIImage(data: d), let cg = img.cgImage else { return false }
         // Logo assets are PNGs with an alpha channel; designed creatives
         // are opaque. Reject alpha so a bare logo never wins the pick.
-        switch cg.alphaInfo {
-        case .none, .noneSkipFirst, .noneSkipLast: break
-        default: return false
+        if f?.rejectAlpha ?? true {
+            switch cg.alphaInfo {
+            case .none, .noneSkipFirst, .noneSkipLast: break
+            default: return false
+            }
         }
         // Reject mostly-white renders (text ads, broken-CSS page shots):
         // sample a grid, designed creatives are rarely >80% near-white.
@@ -209,10 +219,10 @@ struct ContentView: View {
             let key = (Int(r) >> 4) << 8 | (Int(g) >> 4) << 4 | (Int(b) >> 4)
             buckets[key, default: 0] += 1
         }
-        if Double(white) / Double(32 * 32) >= 0.80 { return false }
+        if Double(white) / Double(32 * 32) >= (f?.whiteMax ?? 0.80) { return false }
         // Flat logo tiles (one dominant color) are not designed creatives.
         let top = buckets.values.max() ?? 0
-        return Double(top) / Double(32 * 32) < 0.65
+        return Double(top) / Double(32 * 32) < (f?.flatMax ?? 0.65)
     }
     func imageExt(_ d: Data) -> String {
         if d.starts(with: [0x89, 0x50]) { return "png" }
