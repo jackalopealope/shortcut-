@@ -189,8 +189,29 @@ struct ContentView: View {
         req.httpBody = ("f.req=" + p.payload.addingPercentEncoding(
             withAllowedCharacters: .alphanumerics)!)
             .data(using: .utf8)
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
-              var text = String(data: data, encoding: .utf8) else { return nil }
+        guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
+        // Structured parse: only previews from creatives whose format field
+        // matches the plan (2=image, 3=video). Regex over the whole response
+        // let text-ad renders (format 1) slip in as screenshot-looking PNGs.
+        if let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let items = root["1"] as? [[String: Any]] {
+            var urls: [String] = []
+            for item in items {
+                guard (item["4"] as? Int) == p.format,
+                      let preview = item["3"] as? [String: Any] else { continue }
+                if let imgBox = preview["3"] as? [String: Any],
+                   let html = imgBox["2"] as? String {
+                    urls += allMatches(in: html,
+                        pattern: "https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+")
+                }
+                if let scriptBox = preview["1"] as? [String: Any],
+                   let script = scriptBox["4"] as? String {
+                    urls.append(script.replacingOccurrences(of: "\\u0026", with: "&"))
+                }
+            }
+            if !urls.isEmpty { return urls }
+        }
+        guard var text = String(data: data, encoding: .utf8) else { return nil }
         text = text.replacingOccurrences(of: "\\/", with: "/")
                    .replacingOccurrences(of: "\\u003c", with: "<")
                    .replacingOccurrences(of: "\\u003d", with: "=")
