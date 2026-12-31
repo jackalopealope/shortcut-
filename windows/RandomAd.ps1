@@ -327,20 +327,39 @@ function Send-Ad {
     Write-Host "Sent."
 }
 
+function Remove-Contact {
+    $contacts = @(Get-Contacts)
+    if ($contacts.Count -eq 0) { Write-Host "No contacts."; return }
+    for ($i = 0; $i -lt $contacts.Count; $i++) {
+        Write-Host "$($i + 1). $($contacts[$i].name) <$($contacts[$i].email)>"
+    }
+    $n = Read-Host "Remove which number? (0 = cancel)"
+    $idx = 0
+    if (-not [int]::TryParse($n, [ref]$idx) -or $idx -lt 1 -or $idx -gt $contacts.Count) {
+        Write-Host "Cancelled."; return
+    }
+    $gone = $contacts[$idx - 1]
+    $contacts = @($contacts | Where-Object { $_ -ne $gone })
+    Save-Json $ContactsFile $contacts
+    Write-Host "Removed $($gone.name) <$($gone.email)>"
+}
+
 while ($true) {
     Write-Host ""
     Write-Host "RandomAd (Lenovo)"
     Write-Host "1. Fetch ad and auto-send email"
     Write-Host "2. Add contact"
     Write-Host "3. Setup email (sender)"
+    Write-Host "4. Remove contact"
     Write-Host "0. Quit"
     $choice = Read-Host "Pick"
     switch ($choice) {
         "1" { Send-Ad }
         "2" { Add-Contact }
         "3" { Setup-Email }
+        "4" { Remove-Contact }
         "0" { break }
-        default { Write-Host "Pick 0-3." }
+        default { Write-Host "Pick 0-4." }
     }
     if ($choice -eq "0") { break }
 }
