@@ -273,18 +273,36 @@ function Fetch-Ad {
                         try {
                             $data = (Invoke-WebRequest -Uri $m.Value -UseBasicParsing -TimeoutSec 30).Content
                             $ext = Get-ImageExt $data
-                            if ($ext) { return @{ Data = $data; Name = "ad.$ext"; Advertiser = $adv } }
+                            if ($ext -and -not (Test-MostlyWhite $data)) { return @{ Data = $data; Name = "ad.$ext"; Advertiser = $adv } }
                         } catch { continue }
                     }
                     continue
                 }
                 $data = (Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 30).Content
                 $ext = Get-ImageExt $data
-                if ($ext) { return @{ Data = $data; Name = "ad.$ext"; Advertiser = $adv } }
+                if ($ext -and -not (Test-MostlyWhite $data)) { return @{ Data = $data; Name = "ad.$ext"; Advertiser = $adv } }
             } catch { continue }
         }
     }
     return $null
+}
+
+function Test-MostlyWhite($data) {
+    try {
+        Add-Type -AssemblyName System.Drawing
+        $ms = New-Object IO.MemoryStream(,$data)
+        $bmp = [Drawing.Image]::FromStream($ms)
+        $small = New-Object Drawing.Bitmap($bmp, 32, 32)
+        $white = 0
+        for ($y = 0; $y -lt 32; $y++) {
+            for ($x = 0; $x -lt 32; $x++) {
+                $c = $small.GetPixel($x, $y)
+                if ($c.R -gt 242 -and $c.G -gt 242 -and $c.B -gt 242) { $white++ }
+            }
+        }
+        $small.Dispose(); $bmp.Dispose(); $ms.Dispose()
+        return ($white / 1024.0) -ge 0.80
+    } catch { return $false }
 }
 
 function Get-ImageExt($data) {
