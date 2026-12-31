@@ -23,6 +23,12 @@ struct Plan: Decodable {
     var sendLabel: String
 }
 
+struct Contact: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var name: String
+    var destination: String  // phone number or email
+}
+
 struct ContentView: View {
     @State private var status = "Loading core…"
     @State private var mediaData: Data?
@@ -31,6 +37,22 @@ struct ContentView: View {
     @State private var busy = false
     @State private var coreJS: String?
     @State private var plan: Plan?
+    @State private var contacts: [Contact] = ContentView.loadContacts()
+    @State private var selectedID: UUID?
+    @State private var showContacts = false
+
+    var selected: Contact? { contacts.first { $0.id == selectedID } ?? contacts.first }
+
+    static func loadContacts() -> [Contact] {
+        guard let d = UserDefaults.standard.data(forKey: "contacts"),
+              let list = try? JSONDecoder().decode([Contact].self, from: d) else { return [] }
+        return list
+    }
+    func saveContacts() {
+        if let d = try? JSONEncoder().encode(contacts) {
+            UserDefaults.standard.set(d, forKey: "contacts")
+        }
+    }
 
     var body: some View {
         VStack(spacing: 24) {
@@ -43,17 +65,40 @@ struct ContentView: View {
                 Task { await fetchAd() }
             }
             .font(.title2).disabled(busy || coreJS == nil)
-            Button(plan?.sendLabel ?? "Send to Connor") { showComposer = true }
-                .disabled(mediaData == nil)
+            HStack {
+                if contacts.isEmpty {
+                    Text("No contacts yet").foregroundStyle(.secondary)
+                } else {
+                    Picker("To", selection: $selectedID) {
+                        ForEach(contacts) { c in Text(c.name).tag(Optional(c.id)) }
+                    }.pickerStyle(.menu)
+                }
+                Button("Contacts") { showContacts = true }
+            }
+            Button(selected.map { "Send to \($0.name)" } ?? (plan?.sendLabel ?? "Send")) {
+                showComposer = true
+            }
+            .disabled(mediaData == nil)
             Button("Reload core") { Task { await loadCore() } }
                 .font(.footnote)
         }
         .task { await loadCore() }
         .sheet(isPresented: $showComposer) {
             if let mediaData {
-                MessageComposer(data: mediaData, filename: mediaName,
-                                body: plan?.messageBody ?? "")
+                if let dest = selected?.destination, dest.contains("@"),
+                   MFMailComposeViewController.canSendMail() {
+                    MailComposer(data: mediaData, filename: mediaName,
+                                 body: plan?.messageBody ?? "", recipient: dest)
+                } else {
+                    MessageComposer(data: mediaData, filename: mediaName,
+                                    body: plan?.messageBody ?? "",
+                                    recipients: selected.map { [$0.destination] } ?? [])
+                }
             }
+        }
+        .sheet(isPresented: $showContacts) {
+            ContactsView(contacts: $contacts, selectedID: $selectedID,
+                         onChange: saveContacts)
         }
     }
 
@@ -162,11 +207,86 @@ struct ContentView: View {
     }
 }
 
+struct ContactsView: View {
+    @Binding var contacts: [Contact]
+    @Binding var selectedID: UUID?
+    var onChange: () -> Void
+    @State private var name = ""
+    @State private var destination = ""
+    @Environment(\.dismiss) var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(contacts) { c in
+                    Button {
+                        selectedID = c.id; dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(c.name).foregroundStyle(.primary)
+                                Text(c.destination).font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if c.id == selectedID { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+                .onDelete { idx in
+                    contacts.remove(atOffsets: idx); onChange()
+                }
+                Section("Add contact") {
+                    TextField("Name (Connor, Mom, …)", text: $name)
+                    TextField("Phone or email", text: $destination)
+                        .keyboardType(.emailAddress)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("Add") {
+                        let c = Contact(name: name.trimmingCharacters(in: .whitespaces),
+                                        destination: destination.trimmingCharacters(in: .whitespaces))
+                        guard !c.name.isEmpty, !c.destination.isEmpty else { return }
+                        contacts.append(c); selectedID = c.id
+                        name = ""; destination = ""; onChange()
+                    }
+                }
+            }
+            .navigationTitle("Contacts")
+            .toolbar { Button("Done") { dismiss() } }
+        }
+    }
+}
+
+struct MailComposer: UIViewControllerRepresentable {
+    let data: Data; let filename: String; let body: String; let recipient: String
+    func makeUIViewController(context: Context) -> MFMailComposeViewController {
+        let vc = MFMailComposeViewController()
+        vc.mailComposeDelegate = context.coordinator
+        vc.setToRecipients([recipient])
+        vc.setMessageBody(body, isHTML: false)
+        let mime = filename.hasSuffix(".mp4") ? "video/mp4"
+            : filename.hasSuffix(".png") ? "image/png"
+            : filename.hasSuffix(".gif") ? "image/gif" : "image/jpeg"
+        vc.addAttachmentData(data, mimeType: mime, fileName: filename)
+        return vc
+    }
+    func updateUIViewController(_ vc: MFMailComposeViewController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    class Coordinator: NSObject, MFMailComposeViewControllerDelegate {
+        func mailComposeController(_ vc: MFMailComposeViewController,
+            didFinishWith result: MFMailComposeResult, error: Error?) {
+            vc.dismiss(animated: true)
+        }
+    }
+}
+
 struct MessageComposer: UIViewControllerRepresentable {
     let data: Data; let filename: String; let body: String
+    var recipients: [String] = []
     func makeUIViewController(context: Context) -> MFMessageComposeViewController {
         let vc = MFMessageComposeViewController()
         vc.messageComposeDelegate = context.coordinator
+        vc.recipients = recipients
         vc.body = body
         let type = filename.hasSuffix(".mp4") ? "public.mpeg-4"
             : filename.hasSuffix(".png") ? "public.png"
