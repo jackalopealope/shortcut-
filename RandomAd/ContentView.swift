@@ -153,15 +153,19 @@ struct ContentView: View {
                     }
                     // Responsive display bundle: pull the designed image out of it.
                     let imgPat = "(?:https://tpc\\.googlesyndication\\.com/(?:archive/)?simgad/[0-9]+|https://[^\"'<> ]+\\.(?:jpg|jpeg|png|gif)(?:\\?[^\"'<> ]*)?)"
+                    var best: Data?
                     for img in allMatches(in: bundle, pattern: imgPat).prefix(6) {
-                        if let data = await getData(img), isDesignedImage(data) {
-                            mediaData = data; mediaName = "ad." + imageExt(data)
-                            status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
-                            return
-                        }
+                        if let data = await getData(img), isDesignedImage(data),
+                           data.count > (best?.count ?? 0) { best = data }
+                    }
+                    if let best {
+                        mediaData = best; mediaName = "ad." + imageExt(best)
+                        status = "\(p.advertiser) image ready (\(best.count / 1024) KB)"
+                        return
                     }
                     continue
                 }
+                if p.format == 3 { continue }  // video plan: stills are thumbnails
                 guard let data = await getData(pick), isDesignedImage(data) else { continue }
                 mediaData = data; mediaName = "ad." + imageExt(data)
                 status = "\(p.advertiser) image ready (\(data.count / 1024) KB)"
@@ -229,6 +233,7 @@ struct ContentView: View {
         if let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let items = root["1"] as? [[String: Any]] {
             var urls: [String] = []
+            var scripts: [String] = []
             for item in items {
                 guard (item["4"] as? Int) == p.format,
                       let preview = item["3"] as? [String: Any] else { continue }
@@ -239,10 +244,12 @@ struct ContentView: View {
                 }
                 if let scriptBox = preview["1"] as? [String: Any],
                    let script = scriptBox["4"] as? String {
-                    urls.append(script.replacingOccurrences(of: "\\u0026", with: "&"))
+                    scripts.append(script.replacingOccurrences(of: "\\u0026", with: "&"))
                 }
             }
-            if !urls.isEmpty { return urls }
+            // Bundles first: preview images are rendered composites /
+            // video stills; the bundle holds the raw creative.
+            if !scripts.isEmpty || !urls.isEmpty { return scripts + urls }
         }
         guard var text = String(data: data, encoding: .utf8) else { return nil }
         text = text.replacingOccurrences(of: "\\/", with: "/")
